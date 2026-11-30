@@ -7,9 +7,10 @@ import {
   CheckCircle2, ArrowRight, ArrowLeft, ShieldCheck, AlertCircle
 } from 'lucide-react';
 import Plate from '../../components/Plate';
+import Calendario from '../../components/Calendario';
 import { api } from '../../lib/api';
 import { Sede, Servicio, ReservaPublica } from '../../types';
-import { fechaLocalISO, fechaMaxima, validarFecha } from '../../lib/agenda';
+import { esDomingo, fechaLocalISO, fechaMaxima, sedeAtiendeDomingo, validarFecha } from '../../lib/agenda';
 import { filasResumen, payloadReservaPublica, turnosDeSede, turnoYaPaso } from '../../lib/reservas';
 import {
   ANIO_MINIMO, KILOMETRAJE_MAXIMO, anioMaximo, validarAnio, validarCelular, validarEmail, validarKilometraje,
@@ -64,8 +65,16 @@ export default function ReservarPage() {
       try {
         // Sedes y servicios son públicos en el backend
         const [sedesR, serviciosR] = await Promise.allSettled([api.getSedes(), api.getServicios()]);
-        setSedes(valorOLista(sedesR, 'sedes'));
+        const listaSedes = valorOLista(sedesR, 'sedes');
+        setSedes(listaSedes);
         setServicios(valorOLista(serviciosR, 'servicios'));
+        // Desde "Nuestras Sedes" se llega con ?sede=<id>: la sede ya queda elegida y se empieza en el paso 2
+        const sedeDeLaUrl = Number(new URLSearchParams(window.location.search).get('sede'));
+        const sede = listaSedes.find((s) => s.id === sedeDeLaUrl);
+        if (sede) {
+          setFormData((prev) => ({ ...prev, sede_id: sede.id, sede_nombre: sede.nombre }));
+          setStep(2);
+        }
       } catch (err) {
         console.error('Error al cargar datos de reserva:', err);
       }
@@ -396,13 +405,17 @@ export default function ReservarPage() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <div className="field md:col-span-1">
               <label className="label">Selecciona el Día</label>
-              <input
-                type="date"
+              <Calendario
                 value={formData.fecha}
                 min={fechaLocalISO()}
                 max={fechaMaxima()}
-                onChange={(e) => setFormData((prev) => ({ ...prev, fecha: e.target.value }))}
-                className="input"
+                hoy={fechaLocalISO()}
+                bloqueado={(f) =>
+                  esDomingo(f) && !sedeAtiendeDomingo(sedeElegida)
+                    ? `${formData.sede_nombre || 'La sede'} no atiende los domingos.`
+                    : null
+                }
+                onChange={(fecha) => setFormData((prev) => ({ ...prev, fecha }))}
               />
               {formData.fecha && errorFecha && (
                 <span className="text-[11px] text-bad">{errorFecha}</span>
