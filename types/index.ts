@@ -134,3 +134,44 @@ export interface SaludResponse {
   hora_servidor: string;
 }
 
+
+// ── Portal público (sin sesión): /api/publico/* y el seguimiento por placa ──
+
+/** GET /api/publico/disponibilidad: solo las horas ya tomadas, sin datos de nadie. */
+export interface Disponibilidad {
+  sede_id: number;
+  fecha: string;
+  ocupadas: string[];
+}
+
+/** Respuesta de POST /api/publico/reservas: la cita, sin datos personales. */
+export interface ReservaPublica {
+  id: number;
+  estado: 'pendiente';
+  fecha: string;
+  hora: string;
+  sede: string;
+  servicio: string;
+  placa: string;
+}
+
+/** GET /api/ordenes/placa/:placa: la etapa del auto, sin cliente, montos ni técnico. */
+export interface Seguimiento {
+  vehiculo_placa: string;
+  vehiculo_modelo: string;
+  estado: 'recibido' | 'diagnostico' | 'en_proceso' | 'listo' | 'entregado';
+  etapa: number;
+  total_etapas: number;
+  fecha_ingreso: string;
+  fecha_entrega: string | null;
+  servicio_nombre: string;
+  sede_nombre: string;
+  sede_distrito: string;
+}
+
+/** GET /api/publico/satisfaccion: solo números agregados de las encuestas. */
+export interface SatisfaccionPublica {
+  total: number;
+  promedio: number | null;
+  recomendarian_pct: number | null;
+}

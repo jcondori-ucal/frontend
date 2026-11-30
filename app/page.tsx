@@ -35,23 +35,19 @@ export default function ClienteHomePage() {
   useEffect(() => {
     async function loadStats() {
       try {
-        const [sedes, servicios, catalogo, encuestas] = await Promise.allSettled([
+        // Satisfacción: solo el promedio público (las encuestas completas traen comentarios y piden sesión)
+        const [sedes, servicios, catalogo, satisfaccion] = await Promise.allSettled([
           api.getSedes(),
           api.getServicios(),
           api.getCatalogo(),
-          api.getEncuestas(),
+          api.getSatisfaccion(),
         ]);
 
         const totalSedes = sedes.status === 'fulfilled' ? sedes.value?.length || 7 : 7;
         const totalServicios = servicios.status === 'fulfilled' ? servicios.value?.length || 5 : 5;
         const totalCatalogo = catalogo.status === 'fulfilled' ? catalogo.value?.length || 6 : 6;
-        const listaEncuestas = encuestas.status === 'fulfilled' ? encuestas.value || [] : [];
-
-        let promedioCsat = '5.0';
-        if (listaEncuestas.length > 0) {
-          const suma = listaEncuestas.reduce((acc, curr) => acc + (Number(curr.puntuacion) || 5), 0);
-          promedioCsat = (suma / listaEncuestas.length).toFixed(1);
-        }
+        const promedio = satisfaccion.status === 'fulfilled' ? satisfaccion.value.promedio : null;
+        const promedioCsat = promedio === null ? '5.0' : promedio.toFixed(1);
 
         setStats({
           sedes: totalSedes,
