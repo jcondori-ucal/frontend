@@ -5,13 +5,15 @@ import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
   Search, Car, Clock, ShieldCheck, Wrench, CheckCircle2,
-  MessageSquare, AlertTriangle, CalendarPlus,
+  MessageSquare, AlertTriangle, CalendarPlus, CalendarDays,
 } from 'lucide-react';
 import Plate from '../../components/Plate';
 import ServiceStageTracker from '../../components/ServiceStageTracker';
 import { api } from '../../lib/api';
 import { formatearFechaHora, textoEtapa } from '../../lib/seguimiento';
-import { validarPlaca } from '../../lib/validaciones';
+import { validarCelular, validarPlaca } from '../../lib/validaciones';
+import { CitaPublica, fechaDeCita } from '../../lib/citas';
+import { texto, useIdioma } from '../../lib/i18n';
 import { Seguimiento } from '../../types';
 
 type Resultado =
@@ -34,13 +36,21 @@ function MiVehiculoContent() {
   const [loading, setLoading] = useState<boolean>(false);
   const [resultado, setResultado] = useState<Resultado | null>(null);
   const [animating, setAnimating] = useState<boolean>(false);
+  const [inputCelular, setInputCelular] = useState<string>('');
+  const [citas, setCitas] = useState<CitaPublica[] | null>(null);
+  const [errorCitas, setErrorCitas] = useState<boolean>(false);
+  const idioma = useIdioma();
 
   // Solo datos reales: la etapa de la última orden de esa placa. Nada se inventa si no hay orden.
-  const buscarPlaca = async (texto: string) => {
-    const placa = normalizarPlaca(texto);
-    const error = validarPlaca(placa);
+  // El celular es opcional: con la placa sola se ve el seguimiento de la orden; con placa + celular, además, las citas.
+  const buscarPlaca = async (textoPlaca: string, textoCelular: string = '') => {
+    const placa = normalizarPlaca(textoPlaca);
+    const celular = textoCelular.trim();
+    const error = validarPlaca(placa) || (celular ? validarCelular(celular) : null);
     if (error) {
       setResultado({ tipo: 'error', mensaje: error });
+      setCitas(null);
+      setErrorCitas(false);
       return;
     }
 
@@ -49,14 +59,22 @@ function MiVehiculoContent() {
     setActivePlaca(placa);
     setTimeout(() => setAnimating(false), 600);
 
-    try {
-      setResultado({ tipo: 'encontrado', seguimiento: await api.getSeguimiento(placa) });
-    } catch (err: any) {
-      if (err.status === 404) setResultado({ tipo: 'sin_ordenes', placa });
-      else setResultado({ tipo: 'error', mensaje: err.message || 'No se pudo consultar. Intenta en unos minutos.' });
-    } finally {
-      setLoading(false);
+    const [orden, misCitas] = await Promise.allSettled([
+      api.getSeguimiento(placa),
+      celular ? api.getMisCitas(placa, celular) : Promise.resolve(null),
+    ]);
+
+    if (orden.status === 'fulfilled') {
+      setResultado({ tipo: 'encontrado', seguimiento: orden.value });
+    } else if ((orden.reason as any)?.status === 404) {
+      setResultado({ tipo: 'sin_ordenes', placa });
+    } else {
+      setResultado({ tipo: 'error', mensaje: (orden.reason as any)?.message || 'No se pudo consultar. Intenta en unos minutos.' });
     }
+
+    setErrorCitas(misCitas.status === 'rejected');
+    setCitas(misCitas.status === 'fulfilled' && misCitas.value ? misCitas.value.citas : null);
+    setLoading(false);
   };
 
   useEffect(() => {
@@ -84,9 +102,9 @@ function MiVehiculoContent() {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            buscarPlaca(inputPlaca);
+            buscarPlaca(inputPlaca, inputCelular);
           }}
-          className="max-w-md mx-auto flex flex-col sm:flex-row gap-3"
+          className="max-w-2xl mx-auto flex flex-col sm:flex-row gap-3"
         >
           <div className="relative flex-1">
             <input
@@ -96,6 +114,19 @@ function MiVehiculoContent() {
               onChange={(e) => setInputPlaca(normalizarPlaca(e.target.value))}
               placeholder="ABC-123"
               className="input input-plate !h-12 !text-xl"
+            />
+          </div>
+          <div className="relative flex-1">
+            <input
+              type="tel"
+              inputMode="numeric"
+              autoComplete="tel"
+              maxLength={9}
+              value={inputCelular}
+              onChange={(e) => setInputCelular(e.target.value.replace(/\D/g, ''))}
+              placeholder={texto('celularPlaceholder', idioma)}
+              aria-label={texto('celularPlaceholder', idioma)}
+              className="input !h-12 !text-lg text-center"
             />
           </div>
           <button
@@ -137,6 +168,55 @@ function MiVehiculoContent() {
         </div>
       )}
 
+      {(citas !== null || errorCitas) && (
+        <div className="card p-6 md:p-8 rounded-3xl border border-white/10 space-y-4 max-w-2xl mx-auto">
+          <h3 className="text-lg font-bold text-white font-head flex items-center gap-2">
+            <CalendarDays className="w-5 h-5 text-accent" />
+            {texto('citasTitulo', idioma)}
+          </h3>
+          {errorCitas && (
+            <div className="p-3 rounded-xl bg-bad/15 border border-bad/30 text-bad text-sm flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+              <span>{texto('citasError', idioma)}</span>
+            </div>
+          )}
+          {citas !== null && citas.length === 0 && (
+            <p className="text-sm text-white/60">{texto('citasVacio', idioma)}</p>
+          )}
+          {citas !== null && citas.length > 0 && (
+            <ul className="space-y-3">
+              {citas.map((cita) => (
+                <li key={cita.id} className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-sm font-semibold text-white first-letter:uppercase">{fechaDeCita(cita.fecha, idioma)}</span>
+                    <span className="text-[11px] font-head uppercase tracking-wider px-2.5 py-1 rounded-full bg-accent/10 border border-accent/25 text-accent">
+                      {texto(cita.estado === 'confirmada' ? 'estadoConfirmada' : 'estadoPendiente', idioma)}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                    <div>
+                      <span className="text-white/40 block">{texto('citaHora', idioma)}</span>
+                      <span className="font-semibold text-white text-sm flex items-center gap-1.5">
+                        <Clock className="w-4 h-4 text-accent" />
+                        {cita.hora}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-white/40 block">{texto('citaSede', idioma)}</span>
+                      <span className="font-semibold text-white text-sm">{cita.sede}</span>
+                    </div>
+                    <div>
+                      <span className="text-white/40 block">{texto('citaServicio', idioma)}</span>
+                      <span className="font-semibold text-white text-sm">{cita.servicio}</span>
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+
       {resultado?.tipo === 'sin_ordenes' && (
         <div className="card p-6 md:p-8 rounded-3xl border border-white/10 text-center space-y-4 max-w-xl mx-auto">
           <Car className="w-8 h-8 text-white/40 mx-auto" />
@@ -146,6 +226,9 @@ function MiVehiculoContent() {
           <p className="text-sm text-white/60">
             Si ya reservaste, tu auto aparecerá aquí cuando el taller lo reciba. Si todavía no tienes cita, agéndala en menos de 90 segundos.
           </p>
+          {citas === null && !errorCitas && (
+            <p className="text-xs text-white/50">{texto('celularAyuda', idioma)}</p>
+          )}
           <Link href="/reservar" className="btn !h-11 !px-6 inline-flex">
             <CalendarPlus className="w-4 h-4 mr-1" />
             Reservar una cita

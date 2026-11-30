@@ -6,6 +6,7 @@ import {
 import { mensajeDeError } from './errores';
 import { normalizarCatalogo, normalizarListaCatalogo } from './catalogo';
 import type { PayloadReservaPublica } from './reservas';
+import type { ConsultaCitas } from './citas';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || '';
 
@@ -113,6 +114,9 @@ export const api = {
   reservarPublico: (datos: PayloadReservaPublica) =>
     request<ReservaPublica>('/api/publico/reservas', { method: 'POST', body: JSON.stringify(datos) }),
   getSatisfaccion: () => request<SatisfaccionPublica>('/api/publico/satisfaccion'),
+  // Citas vigentes de un auto: placa + celular del dueño (POST para que el celular no quede en la URL)
+  getMisCitas: (placa: string, telefono: string) =>
+    request<ConsultaCitas>('/api/publico/reservas/consulta', { method: 'POST', body: JSON.stringify({ placa, telefono }) }),
   getSeguimiento: (placa: string) => request<Seguimiento>(`/api/ordenes/placa/${encodeURIComponent(placa)}`),
 
   // Órdenes de Servicio
