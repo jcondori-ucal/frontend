@@ -23,6 +23,9 @@ Portal web de cara al cliente final para la red de talleres autorizados **Kodo M
      sede, servicio y fecha de ingreso o entrega.
    - Sin montos ni datos personales (privacidad); si la placa no tiene órdenes, lo dice e invita a reservar.
    - Contacto directo con el asesor vía WhatsApp.
+   - **Mis citas:** si el cliente escribe también el celular de su reserva, se muestran sus citas vigentes
+     (fecha, hora, sede, servicio y estado). Placa y celular deben ser del mismo dueño; si no coinciden la
+     respuesta es una lista vacía, sin revelar si la placa existe.
 4. **Directorio de 7 Sedes Operativas**:
    - Información de contacto, horarios de atención, teléfonos y mapas de acceso.
 
@@ -91,8 +94,20 @@ frontend-cliente/
 - `POST /api/publico/reservas`: nueva cita con `cliente` (celular) y `vehiculo` (placa), sin sesión.
 - `GET /api/ordenes/placa/:placa`: etapa en vivo de la orden por placa (pública y mínima).
 - `GET /api/publico/satisfaccion`: promedio de satisfacción de la portada (solo números, sin comentarios).
+- `POST /api/publico/reservas/consulta`: citas vigentes de un auto con `placa` y `telefono` del dueño (sin sesión).
 
 Contrato completo: `docs/API-PORTAL-PUBLICO.md` en el backend (`kodo-motors-expo-backend`).
+
+## 🌐 Idioma
+El portal está **solo en español** por decisión del proyecto (excepción acordada a los estándares de
+multilenguaje es/en). Para no cerrar la puerta a otros idiomas, los textos nuevos se escriben en
+`lib/i18n.ts` con su versión en español e inglés; el resto de textos de las pantallas sigue escrito dentro de
+los componentes. Falta el selector de idioma en la interfaz y migrar esos textos si se decide ofrecer inglés.
+
+## 🧭 Alcance
+Este repositorio es el **portal del cliente**: no tiene login ni pantallas para el personal. La gestión de
+servicios, órdenes y atención por asesores corresponde al repositorio `backoffice` (ver `docs/PLAN-V1.md`
+en el backend).
 
 ## ✅ Pruebas
 ```bash
