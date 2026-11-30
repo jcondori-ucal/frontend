@@ -1,5 +1,5 @@
 import { 
-  Sede, Servicio, Vehiculo, Reserva, OrdenServicio, 
+  Sede, Servicio, Cliente, Vehiculo, Reserva, OrdenServicio, 
   CatalogoItem, Repuesto, Encuesta, SaludResponse 
 } from '../types';
 
@@ -100,8 +100,19 @@ export const api = {
   updateEncuesta: (id: number, datos: Partial<Encuesta>) => request<Encuesta>(`/api/encuestas/${id}`, { method: 'PUT', body: JSON.stringify(datos) }),
   deleteEncuesta: (id: number) => request<boolean>(`/api/encuestas/${id}`, { method: 'DELETE' }),
 
+  // Clientes (el backend exige token: permisos.js)
+  getClientes: (params: Record<string, string> = {}) => {
+    const query = new URLSearchParams(params).toString();
+    return request<Cliente[]>(`/api/clientes${query ? `?${query}` : ''}`);
+  },
+  createCliente: (datos: Partial<Cliente>) => request<Cliente>('/api/clientes', { method: 'POST', body: JSON.stringify(datos) }),
+
   // Vehículos
-  getVehiculos: () => request<Vehiculo[]>('/api/vehiculos'),
+  getVehiculos: (params: Record<string, string> = {}) => {
+    const query = new URLSearchParams(params).toString();
+    return request<Vehiculo[]>(`/api/vehiculos${query ? `?${query}` : ''}`);
+  },
+  createVehiculo: (datos: Partial<Vehiculo>) => request<Vehiculo>('/api/vehiculos', { method: 'POST', body: JSON.stringify(datos) }),
 
   // Órdenes de Servicio
   getOrdenes: (params: Record<string, string> = {}) => {

@@ -1,6 +1,9 @@
 // Reglas del flujo "Reservar cita" que deben coincidir con el backend (kodo-motors-backend).
 // Funciones puras: no dependen de React ni de la red.
 
+import type { Cliente, Reserva, Vehiculo } from '../types';
+import { limpiarNombre } from './validaciones';
+
 /** El backend acepta la hora solo como HH:MM (REGEX_HORA en reserva.model.js). */
 export function horaParaApi(hora: string): string {
   return hora.slice(0, 5);
@@ -54,5 +57,108 @@ export function turnoOcupado(reservas: ReservaAgenda[], sedeId: number, fecha: s
       r.fecha === fecha &&
       r.hora?.slice(0, 5) === hora.slice(0, 5) &&
       (r.estado === 'pendiente' || r.estado === 'confirmada')
+  );
+}
+
+// ---- Confirmar la reserva: cliente -> vehículo -> reserva -------------------------------------------------
+// Nada de esto corre antes de confirmar: los pasos 1 a 5 solo validan, la placa y el contacto se guardan aquí.
+
+/** Lo que el flujo necesita de la API. Se inyecta para poder probarlo sin red. */
+export interface DepsReserva {
+  buscarClientes(buscar: string): Promise<Cliente[]>;
+  crearCliente(datos: Partial<Cliente>): Promise<Cliente>;
+  buscarVehiculos(placa: string): Promise<Vehiculo[]>;
+  crearVehiculo(datos: Partial<Vehiculo>): Promise<Vehiculo>;
+  crearReserva(datos: Partial<Reserva>): Promise<Reserva>;
+}
+
+/** Todo lo que el cliente llenó en el formulario. */
+export interface DatosReserva {
+  nombre: string;
+  telefono: string;
+  email: string;
+  acepta_whatsapp: boolean;
+  placa: string;
+  modelo: string;
+  anio: number | '';
+  kilometraje: number | '';
+  /** Si el cliente eligió un vehículo ya registrado; null si es uno nuevo. */
+  vehiculo_id: number | null;
+  fecha: string;
+  hora: string;
+  sede_id: number;
+  servicio_id: number;
+  observacion?: string;
+}
+
+/** Cuerpo de POST /api/clientes. El correo es opcional: vacío no se envía (el backend lo rechazaría). */
+export function payloadCliente(d: DatosReserva) {
+  const email = d.email.trim();
+  return {
+    nombre: limpiarNombre(d.nombre),
+    telefono: d.telefono,
+    ...(email ? { email } : {}),
+    acepta_whatsapp: d.acepta_whatsapp,
+  };
+}
+
+/** Cuerpo de POST /api/vehiculos: contacto_id es obligatorio, por eso el cliente se resuelve primero. */
+export function payloadVehiculo(d: DatosReserva, contactoId: number) {
+  return {
+    placa: d.placa.trim().toUpperCase(),
+    modelo: d.modelo,
+    anio: Number(d.anio),
+    kilometraje: Number(d.kilometraje),
+    contacto_id: contactoId,
+  };
+}
+
+const esConflicto = (error: any) => error?.status === 409;
+
+/** Crea el cliente; si el teléfono ya existe (409) reutiliza ese cliente. */
+export async function resolverCliente(deps: DepsReserva, d: DatosReserva): Promise<Cliente> {
+  try {
+    return await deps.crearCliente(payloadCliente(d));
+  } catch (error) {
+    if (!esConflicto(error)) throw error;
+    // buscar también encuentra por nombre y por prefijo: solo vale el teléfono exacto
+    const existente = (await deps.buscarClientes(d.telefono)).find((c) => c.telefono === d.telefono);
+    // Sin coincidencia (p. ej. el teléfono es de un cliente dado de baja) se muestra el mensaje del backend
+    if (!existente) throw error;
+    return existente;
+  }
+}
+
+/** Crea el vehículo; si la placa ya existe (409) reutiliza ese vehículo. */
+export async function resolverVehiculo(deps: DepsReserva, d: DatosReserva, contactoId: number): Promise<Vehiculo> {
+  try {
+    return await deps.crearVehiculo(payloadVehiculo(d, contactoId));
+  } catch (error) {
+    if (!esConflicto(error)) throw error;
+    const existente = buscarVehiculoPorPlaca(await deps.buscarVehiculos(d.placa.trim().toUpperCase()), d.placa);
+    if (!existente) throw error;
+    return existente;
+  }
+}
+
+/**
+ * Orden de la confirmación: cliente (409 -> reutilizar) -> vehículo con contacto_id (409 -> reutilizar) -> reserva.
+ * Si un paso falla se corta ahí y se propaga el error del backend; reintentar reutiliza lo ya creado.
+ */
+export async function confirmarReserva(deps: DepsReserva, d: DatosReserva): Promise<Reserva> {
+  let vehiculoId = d.vehiculo_id;
+  if (!vehiculoId) {
+    const cliente = await resolverCliente(deps, d);
+    vehiculoId = (await resolverVehiculo(deps, d, cliente.id)).id;
+  }
+  return deps.crearReserva(
+    payloadReserva({
+      fecha: d.fecha,
+      hora: d.hora,
+      sede_id: d.sede_id,
+      servicio_id: d.servicio_id,
+      vehiculo_id: vehiculoId,
+      observacion: d.observacion,
+    })
   );
 }

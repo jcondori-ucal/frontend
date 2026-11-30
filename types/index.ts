@@ -20,6 +20,15 @@ export interface Servicio {
   activo?: boolean | number;
 }
 
+export interface Cliente {
+  id: number;
+  nombre: string;
+  telefono: string;
+  email?: string | null;
+  acepta_whatsapp?: boolean;
+  activo?: boolean;
+}
+
 export interface Vehiculo {
   id: number;
   placa: string;

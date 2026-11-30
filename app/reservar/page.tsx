@@ -10,7 +10,7 @@ import Plate from '../../components/Plate';
 import { api } from '../../lib/api';
 import { Sede, Servicio, Vehiculo, Reserva } from '../../types';
 import { fechaLocalISO, fechaMaxima, horaDentroDeHorario, horaYaPaso, validarFecha } from '../../lib/agenda';
-import { buscarVehiculoPorPlaca, payloadReserva, turnoOcupado } from '../../lib/reservas';
+import { buscarVehiculoPorPlaca, confirmarReserva, turnoOcupado } from '../../lib/reservas';
 import {
   ANIO_MINIMO, KILOMETRAJE_MAXIMO, anioMaximo, validarAnio, validarCelular, validarKilometraje,
   validarNombre, validarPlaca,
@@ -128,26 +128,36 @@ export default function ReservarPage() {
     !horaYaPaso(formData.fecha, formData.hora, ahora);
 
   const handleSubmit = async () => {
-    // Nunca se reserva a nombre de otro vehiculo: si la placa no es de uno registrado, no se envia
-    if (!formData.vehiculo_id) {
-      setErrorMsg(`La placa ${formData.placa} no está registrada en el taller.`);
-      return;
-    }
-
     setLoading(true);
     setErrorMsg(null);
 
     try {
-      const payload = payloadReserva({
-        fecha: formData.fecha,
-        hora: formData.hora,
-        sede_id: formData.sede_id,
-        servicio_id: formData.servicio_id,
-        vehiculo_id: Number(formData.vehiculo_id),
-        observacion: formData.observacion,
-      });
-
-      const resultado = await api.createReserva(payload);
+      // Recién aquí se guardan cliente y vehículo; los pasos anteriores solo validaron
+      const resultado = await confirmarReserva(
+        {
+          buscarClientes: (buscar) => api.getClientes({ buscar }),
+          crearCliente: api.createCliente,
+          buscarVehiculos: (placa) => api.getVehiculos({ placa }),
+          crearVehiculo: api.createVehiculo,
+          crearReserva: api.createReserva,
+        },
+        {
+          nombre: formData.nombre_contacto,
+          telefono: formData.telefono,
+          email: formData.email,
+          acepta_whatsapp: formData.acepta_whatsapp,
+          placa: formData.placa,
+          modelo: formData.modelo,
+          anio: formData.anio,
+          kilometraje: formData.kilometraje,
+          vehiculo_id: formData.vehiculo_id,
+          fecha: formData.fecha,
+          hora: formData.hora,
+          sede_id: formData.sede_id,
+          servicio_id: formData.servicio_id,
+          observacion: formData.observacion,
+        }
+      );
       setReservaExitosa(resultado);
       setStep(6);
     } catch (err: any) {
