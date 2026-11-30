@@ -219,3 +219,32 @@ export function filasResumen(d: DatosResumen): { etiqueta: string; valor: string
     ...(observacion ? [{ etiqueta: 'Observaciones', valor: observacion }] : []),
   ];
 }
+
+// ---- Mi Vehículo: leer una reserva tal como la devuelve el backend ---------------------------------------------
+// GET /api/reservas devuelve sede, servicio y vehiculo anidados (reserva.model.js → desdeFila). Los campos
+// planos (vehiculo_placa, sede_nombre...) se aceptan solo por compatibilidad.
+
+export function placaDeReserva(r: Reserva): string | undefined {
+  return r.vehiculo?.placa ?? r.vehiculo_placa;
+}
+
+/** La reserva del vehículo con esa placa (sin distinguir mayúsculas), o undefined si no hay. */
+export function buscarReservaPorPlaca(reservas: Reserva[], placa: string): Reserva | undefined {
+  const buscada = placa.trim().toUpperCase();
+  if (!buscada) return undefined;
+  return reservas.find((r) => placaDeReserva(r)?.trim().toUpperCase() === buscada);
+}
+
+/** Los datos de sede, servicio y vehículo de una reserva en el formato plano que usa la pantalla Mi Vehículo. */
+export function aplanarReserva(r: Reserva) {
+  return {
+    vehiculo_id: r.vehiculo?.id ?? r.vehiculo_id,
+    sede_id: r.sede?.id ?? r.sede_id,
+    servicio_id: r.servicio?.id ?? r.servicio_id,
+    vehiculo_placa: placaDeReserva(r),
+    vehiculo_modelo: r.vehiculo?.modelo ?? r.vehiculo_modelo,
+    sede_nombre: r.sede?.nombre ?? r.sede_nombre,
+    servicio_nombre: r.servicio?.nombre ?? r.servicio_nombre,
+    servicio_precio: r.servicio?.precio ?? r.servicio_precio,
+  };
+}

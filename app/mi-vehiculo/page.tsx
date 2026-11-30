@@ -11,6 +11,7 @@ import Plate from '../../components/Plate';
 import ServiceStageTracker from '../../components/ServiceStageTracker';
 import { api } from '../../lib/api';
 import { OrdenServicio } from '../../types';
+import { aplanarReserva, buscarReservaPorPlaca } from '../../lib/reservas';
 
 const PLACAS_EJEMPLO = ['ABC-123', 'BXD-456', 'CKM-789', 'DLP-321'];
 
@@ -47,22 +48,15 @@ function MiVehiculoContent() {
         setOrden(ordenData);
       } else {
         const reservas = await api.getReservas().catch(() => []);
-        const matchReserva = reservas.find(
-          (r) => r.vehiculo_placa?.toUpperCase() === clean
-        );
+        const matchReserva = buscarReservaPorPlaca(reservas, clean);
 
         if (matchReserva) {
+          // El backend anida sede, servicio y vehiculo en la reserva: se aplanan para la pantalla
+          const datos = aplanarReserva(matchReserva);
           setOrden({
             id: matchReserva.id,
-            vehiculo_id: matchReserva.vehiculo_id,
-            sede_id: matchReserva.sede_id,
-            servicio_id: matchReserva.servicio_id,
-            vehiculo_placa: matchReserva.vehiculo_placa,
-            vehiculo_modelo: matchReserva.vehiculo_modelo,
-            sede_nombre: matchReserva.sede_nombre,
-            servicio_nombre: matchReserva.servicio_nombre,
-            servicio_precio: matchReserva.servicio_precio,
-            costo: matchReserva.servicio_precio || 380,
+            ...datos,
+            costo: datos.servicio_precio || 380,
             estado: matchReserva.estado === 'confirmada' ? 'recibido' : 'recibido',
             tecnico: 'Asesor Técnico Mazda',
             km_ingreso: 30000,
