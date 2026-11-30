@@ -108,7 +108,8 @@ export default function ReservarPage() {
   const errorPlaca = validarPlaca(formData.placa);
   const errorAnio = validarAnio(formData.anio);
   const errorKm = validarKilometraje(formData.kilometraje);
-  const errorFecha = validarFecha(formData.fecha);
+  const sedeElegida = sedes.find((s) => s.id === formData.sede_id);
+  const errorFecha = validarFecha(formData.fecha, new Date(), sedeElegida);
   const errorNombre = validarNombre(formData.nombre_contacto);
   const errorTelefono = validarCelular(formData.telefono);
 
@@ -451,24 +452,27 @@ export default function ReservarPage() {
               <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
                 {HORARIOS.map((hora) => {
                   const taken = isSlotTaken(hora);
+                  const bloqueada = !!errorFecha;
                   const selected = formData.hora === hora;
                   return (
                     <button
                       key={hora}
                       type="button"
-                      disabled={taken}
+                      disabled={taken || bloqueada}
                       onClick={() => setFormData((prev) => ({ ...prev, hora }))}
                       className={`p-3 rounded-xl border font-head text-center transition-all ${
                         selected
                           ? 'bg-accent text-black font-bold border-accent shadow-[0_0_15px_rgba(243,255,52,0.3)]'
                           : taken
                           ? 'bg-bad/10 border-bad/30 text-bad/50 cursor-not-allowed line-through'
+                          : bloqueada
+                          ? 'bg-[#121214] border-white/5 text-white/30 cursor-not-allowed'
                           : 'bg-[#121214] border-white/10 text-white hover:border-white/30'
                       }`}
                     >
                       <div className="text-sm font-bold">{hora}</div>
                       <div className="text-[10px] mt-0.5 opacity-70">
-                        {taken ? 'Ocupado' : 'Libre'}
+                        {taken ? 'Ocupado' : bloqueada ? 'No disponible' : 'Libre'}
                       </div>
                     </button>
                   );

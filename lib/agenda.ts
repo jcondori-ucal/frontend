@@ -21,9 +21,29 @@ export function parsearFecha(fecha: string): Date | null {
   return existe ? d : null;
 }
 
-/** La fecha de la cita debe existir y no ser anterior a hoy (el atributo min del input no frena lo escrito a mano). */
-export function validarFecha(fecha: string, hoy: Date = new Date()): string | null {
+/** Lo que la agenda necesita saber de una sede. atiende_domingo llega como boolean o como 0/1 (TINYINT de MySQL). */
+export interface SedeAgenda {
+  nombre?: string;
+  atiende_domingo?: boolean | number;
+}
+
+export function sedeAtiendeDomingo(sede?: SedeAgenda): boolean {
+  return sede?.atiende_domingo === true || sede?.atiende_domingo === 1;
+}
+
+export function esDomingo(fecha: string): boolean {
+  return parsearFecha(fecha)?.getDay() === 0;
+}
+
+/**
+ * La fecha de la cita debe existir, no ser anterior a hoy (el atributo min del input no frena lo escrito a mano)
+ * y no caer en domingo si la sede no lo atiende. Sin sede conocida no se bloquea el domingo.
+ */
+export function validarFecha(fecha: string, hoy: Date = new Date(), sede?: SedeAgenda): string | null {
   if (!parsearFecha(fecha)) return 'Elige una fecha válida';
   if (fecha < fechaLocalISO(hoy)) return 'La fecha no puede ser anterior a hoy';
+  if (sede && esDomingo(fecha) && !sedeAtiendeDomingo(sede)) {
+    return `La sede ${sede.nombre ?? 'elegida'} no atiende los domingos`;
+  }
   return null;
 }
