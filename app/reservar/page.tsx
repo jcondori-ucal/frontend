@@ -9,7 +9,7 @@ import {
 import Plate from '../../components/Plate';
 import { api } from '../../lib/api';
 import { Sede, Servicio, Vehiculo, Reserva } from '../../types';
-import { fechaLocalISO, fechaMaxima, horaDentroDeHorario, validarFecha } from '../../lib/agenda';
+import { fechaLocalISO, fechaMaxima, horaDentroDeHorario, horaYaPaso, validarFecha } from '../../lib/agenda';
 import { buscarVehiculoPorPlaca, payloadReserva, turnoOcupado } from '../../lib/reservas';
 import {
   ANIO_MINIMO, KILOMETRAJE_MAXIMO, anioMaximo, validarAnio, validarCelular, validarKilometraje,
@@ -120,8 +120,12 @@ export default function ReservarPage() {
   const horasOfrecidas = HORARIOS.filter((h) =>
     horaDentroDeHorario(h, sedeElegida, formData.servicio_duracion)
   );
+  const ahora = new Date();
   const horaElegidaValida =
-    !!formData.hora && horasOfrecidas.includes(formData.hora) && !isSlotTaken(formData.hora);
+    !!formData.hora &&
+    horasOfrecidas.includes(formData.hora) &&
+    !isSlotTaken(formData.hora) &&
+    !horaYaPaso(formData.fecha, formData.hora, ahora);
 
   const handleSubmit = async () => {
     // Nunca se reserva a nombre de otro vehiculo: si la placa no es de uno registrado, no se envia
@@ -471,7 +475,8 @@ export default function ReservarPage() {
               <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
                 {horasOfrecidas.map((hora) => {
                   const taken = isSlotTaken(hora);
-                  const bloqueada = !!errorFecha;
+                  const pasada = horaYaPaso(formData.fecha, hora, ahora);
+                  const bloqueada = !!errorFecha || pasada;
                   const selected = formData.hora === hora;
                   return (
                     <button
@@ -491,7 +496,7 @@ export default function ReservarPage() {
                     >
                       <div className="text-sm font-bold">{hora}</div>
                       <div className="text-[10px] mt-0.5 opacity-70">
-                        {taken ? 'Ocupado' : bloqueada ? 'No disponible' : 'Libre'}
+                        {taken ? 'Ocupado' : pasada ? 'Pasada' : bloqueada ? 'No disponible' : 'Libre'}
                       </div>
                     </button>
                   );

@@ -53,6 +53,20 @@ export function horaDentroDeHorario(hora: string, sede?: SedeAgenda, duracionMin
   return inicio >= minutosDelDia(sede.hora_apertura) && inicio + duracionMin <= minutosDelDia(sede.hora_cierre);
 }
 
+/** Inicio de la cita como Date en hora local, o null si la fecha no existe. */
+export function inicioDeCita(fecha: string, hora: string): Date | null {
+  const dia = parsearFecha(fecha);
+  if (!dia) return null;
+  const minutos = minutosDelDia(hora);
+  return new Date(dia.getFullYear(), dia.getMonth(), dia.getDate(), Math.floor(minutos / 60), minutos % 60);
+}
+
+/** El backend rechaza una cita cuyo inicio es igual o anterior a ahora ("fecha u hora pasada"). */
+export function horaYaPaso(fecha: string, hora: string, ahora: Date = new Date()): boolean {
+  const inicio = inicioDeCita(fecha, hora);
+  return inicio !== null && inicio.getTime() <= ahora.getTime();
+}
+
 /** Anticipación máxima de una cita (DIAS_MAXIMOS_ANTICIPACION en reserva.service.js). */
 export const DIAS_MAXIMOS_ANTICIPACION = 30;
 
