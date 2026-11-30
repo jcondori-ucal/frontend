@@ -9,7 +9,7 @@ import {
 import Plate from '../../components/Plate';
 import { api } from '../../lib/api';
 import { Sede, Servicio, Vehiculo, Reserva } from '../../types';
-import { fechaLocalISO, fechaMaxima, validarFecha } from '../../lib/agenda';
+import { fechaLocalISO, fechaMaxima, horaDentroDeHorario, validarFecha } from '../../lib/agenda';
 import { buscarVehiculoPorPlaca, payloadReserva, turnoOcupado } from '../../lib/reservas';
 import {
   ANIO_MINIMO, KILOMETRAJE_MAXIMO, anioMaximo, validarAnio, validarCelular, validarKilometraje,
@@ -115,6 +115,13 @@ export default function ReservarPage() {
 
   const isSlotTaken = (hora: string) =>
     turnoOcupado(reservasExistentes, formData.sede_id, formData.fecha, hora);
+
+  // Solo se ofrecen las horas que caben en el horario de la sede según lo que dura el servicio
+  const horasOfrecidas = HORARIOS.filter((h) =>
+    horaDentroDeHorario(h, sedeElegida, formData.servicio_duracion)
+  );
+  const horaElegidaValida =
+    !!formData.hora && horasOfrecidas.includes(formData.hora) && !isSlotTaken(formData.hora);
 
   const handleSubmit = async () => {
     // Nunca se reserva a nombre de otro vehiculo: si la placa no es de uno registrado, no se envia
@@ -450,8 +457,19 @@ export default function ReservarPage() {
 
             <div className="md:col-span-2 space-y-2">
               <label className="label">Horario Disponible en Bahía</label>
+              {sedeElegida?.hora_apertura && sedeElegida?.hora_cierre && (
+                <p className="text-[11px] text-white/40">
+                  Horario de la sede: {sedeElegida.hora_apertura.slice(0, 5)} - {sedeElegida.hora_cierre.slice(0, 5)}
+                  {formData.servicio_duracion > 0 && ` · el servicio dura ${formData.servicio_duracion} min`}
+                </p>
+              )}
+              {horasOfrecidas.length === 0 && (
+                <span className="text-[11px] text-bad">
+                  Ninguna hora alcanza para este servicio en el horario de la sede.
+                </span>
+              )}
               <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
-                {HORARIOS.map((hora) => {
+                {horasOfrecidas.map((hora) => {
                   const taken = isSlotTaken(hora);
                   const bloqueada = !!errorFecha;
                   const selected = formData.hora === hora;
@@ -489,7 +507,7 @@ export default function ReservarPage() {
             </button>
             <button
               onClick={() => setStep(5)}
-              disabled={!!errorFecha || !formData.hora}
+              disabled={!!errorFecha || !horaElegidaValida}
               className="btn !h-11 !px-6"
             >
               Continuar al Paso 5

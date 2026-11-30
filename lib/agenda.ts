@@ -25,6 +25,8 @@ export function parsearFecha(fecha: string): Date | null {
 export interface SedeAgenda {
   nombre?: string;
   atiende_domingo?: boolean | number;
+  hora_apertura?: string;
+  hora_cierre?: string;
 }
 
 export function sedeAtiendeDomingo(sede?: SedeAgenda): boolean {
@@ -33,6 +35,22 @@ export function sedeAtiendeDomingo(sede?: SedeAgenda): boolean {
 
 export function esDomingo(fecha: string): boolean {
   return parsearFecha(fecha)?.getDay() === 0;
+}
+
+/** "HH:MM" o "HH:MM:SS" (así llega TIME de MySQL) → minutos desde la medianoche. */
+export function minutosDelDia(hora: string): number {
+  const [horas, minutos] = hora.split(':').map(Number);
+  return horas * 60 + minutos;
+}
+
+/**
+ * Una hora se ofrece si empieza desde la apertura de la sede y el servicio termina a más tardar al cierre
+ * (verificarAgenda en reserva.service.js). Sin horario de sede conocido no se descarta nada.
+ */
+export function horaDentroDeHorario(hora: string, sede?: SedeAgenda, duracionMin: number = 0): boolean {
+  if (!sede?.hora_apertura || !sede?.hora_cierre) return true;
+  const inicio = minutosDelDia(hora);
+  return inicio >= minutosDelDia(sede.hora_apertura) && inicio + duracionMin <= minutosDelDia(sede.hora_cierre);
 }
 
 /** Anticipación máxima de una cita (DIAS_MAXIMOS_ANTICIPACION en reserva.service.js). */
