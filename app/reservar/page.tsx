@@ -9,7 +9,7 @@ import {
 import Plate from '../../components/Plate';
 import { api } from '../../lib/api';
 import { Sede, Servicio, Vehiculo, Reserva } from '../../types';
-import { fechaLocalISO, validarFecha } from '../../lib/agenda';
+import { fechaLocalISO, fechaMaxima, validarFecha } from '../../lib/agenda';
 import { buscarVehiculoPorPlaca, payloadReserva, turnoOcupado } from '../../lib/reservas';
 import {
   ANIO_MINIMO, KILOMETRAJE_MAXIMO, anioMaximo, validarAnio, validarCelular, validarKilometraje,
@@ -439,6 +439,7 @@ export default function ReservarPage() {
                 type="date"
                 value={formData.fecha}
                 min={fechaLocalISO()}
+                max={fechaMaxima()}
                 onChange={(e) => setFormData((prev) => ({ ...prev, fecha: e.target.value }))}
                 className="input"
               />

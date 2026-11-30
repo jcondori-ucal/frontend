@@ -35,13 +35,24 @@ export function esDomingo(fecha: string): boolean {
   return parsearFecha(fecha)?.getDay() === 0;
 }
 
+/** Anticipación máxima de una cita (DIAS_MAXIMOS_ANTICIPACION en reserva.service.js). */
+export const DIAS_MAXIMOS_ANTICIPACION = 30;
+
+/** Última fecha que se puede reservar: hoy + 30 días. El backend acepta hasta las 23:59 de ese día. */
+export function fechaMaxima(hoy: Date = new Date(), dias: number = DIAS_MAXIMOS_ANTICIPACION): string {
+  return fechaLocalISO(new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() + dias));
+}
+
 /**
- * La fecha de la cita debe existir, no ser anterior a hoy (el atributo min del input no frena lo escrito a mano)
- * y no caer en domingo si la sede no lo atiende. Sin sede conocida no se bloquea el domingo.
+ * La fecha de la cita debe existir, no ser anterior a hoy ni pasar de 30 días (los atributos min y max del input
+ * no frenan lo escrito a mano) y no caer en domingo si la sede no lo atiende. Sin sede conocida no se bloquea el domingo.
  */
 export function validarFecha(fecha: string, hoy: Date = new Date(), sede?: SedeAgenda): string | null {
   if (!parsearFecha(fecha)) return 'Elige una fecha válida';
   if (fecha < fechaLocalISO(hoy)) return 'La fecha no puede ser anterior a hoy';
+  if (fecha > fechaMaxima(hoy)) {
+    return `La cita se puede agendar con máximo ${DIAS_MAXIMOS_ANTICIPACION} días de anticipación`;
+  }
   if (sede && esDomingo(fecha) && !sedeAtiendeDomingo(sede)) {
     return `La sede ${sede.nombre ?? 'elegida'} no atiende los domingos`;
   }
