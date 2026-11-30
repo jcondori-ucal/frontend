@@ -2,6 +2,7 @@
 // Funciones puras: no dependen de React ni de la red.
 
 import type { Cliente, Reserva, Vehiculo } from '../types';
+import { parsearFecha } from './agenda';
 import { limpiarNombre } from './validaciones';
 
 /** El backend acepta la hora solo como HH:MM (REGEX_HORA en reserva.model.js). */
@@ -161,4 +162,60 @@ export async function confirmarReserva(deps: DepsReserva, d: DatosReserva): Prom
       observacion: d.observacion,
     })
   );
+}
+
+// ---- Resumen de confirmación ------------------------------------------------------------------------------
+
+const DIAS_SEMANA = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+const MESES = [
+  'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
+  'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre',
+];
+
+/** "2026-11-28" → "sábado 28 de noviembre de 2026". Si la fecha no existe se devuelve tal cual. */
+export function fechaLegible(fecha: string): string {
+  const d = parsearFecha(fecha);
+  if (!d) return fecha;
+  return `${DIAS_SEMANA[d.getDay()]} ${d.getDate()} de ${MESES[d.getMonth()]} de ${d.getFullYear()}`;
+}
+
+/** Todo lo que el cliente llenó, para mostrarlo antes de confirmar. */
+export interface DatosResumen {
+  sede_nombre: string;
+  servicio_nombre: string;
+  servicio_precio: number;
+  servicio_duracion: number;
+  placa: string;
+  modelo: string;
+  anio: number | '';
+  kilometraje: number | '';
+  fecha: string;
+  hora: string;
+  nombre_contacto: string;
+  telefono: string;
+  email: string;
+  acepta_whatsapp: boolean;
+  observacion: string;
+}
+
+/** Líneas del resumen. El correo y las observaciones se omiten si están vacíos. */
+export function filasResumen(d: DatosResumen): { etiqueta: string; valor: string }[] {
+  const miles = (n: number | '') => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  const email = d.email.trim();
+  const observacion = d.observacion.trim();
+  return [
+    { etiqueta: 'Sede', valor: d.sede_nombre },
+    { etiqueta: 'Servicio', valor: `${d.servicio_nombre} (${d.servicio_duracion} min)` },
+    { etiqueta: 'Precio estimado', valor: `S/ ${Number(d.servicio_precio).toFixed(2)}` },
+    { etiqueta: 'Fecha', valor: fechaLegible(d.fecha) },
+    { etiqueta: 'Hora', valor: horaParaApi(d.hora) },
+    { etiqueta: 'Placa', valor: d.placa.trim().toUpperCase() },
+    { etiqueta: 'Vehículo', valor: `${d.modelo} (${d.anio})` },
+    { etiqueta: 'Kilometraje', valor: `${miles(d.kilometraje)} km` },
+    { etiqueta: 'Nombre', valor: limpiarNombre(d.nombre_contacto) },
+    { etiqueta: 'Celular', valor: d.telefono },
+    ...(email ? [{ etiqueta: 'Correo', valor: email }] : []),
+    { etiqueta: 'WhatsApp', valor: d.acepta_whatsapp ? 'Sí, recibirá confirmación' : 'No' },
+    ...(observacion ? [{ etiqueta: 'Observaciones', valor: observacion }] : []),
+  ];
 }

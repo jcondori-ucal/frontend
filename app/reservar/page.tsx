@@ -10,7 +10,7 @@ import Plate from '../../components/Plate';
 import { api } from '../../lib/api';
 import { Sede, Servicio, Vehiculo, Reserva } from '../../types';
 import { fechaLocalISO, fechaMaxima, horaDentroDeHorario, horaYaPaso, validarFecha } from '../../lib/agenda';
-import { buscarVehiculoPorPlaca, confirmarReserva, turnoOcupado } from '../../lib/reservas';
+import { buscarVehiculoPorPlaca, confirmarReserva, filasResumen, turnoOcupado } from '../../lib/reservas';
 import {
   ANIO_MINIMO, KILOMETRAJE_MAXIMO, anioMaximo, validarAnio, validarCelular, validarKilometraje,
   validarNombre, validarPlaca,
@@ -605,6 +605,18 @@ export default function ReservarPage() {
             <label htmlFor="whatsappCheck" className="text-xs text-white/80 cursor-pointer">
               Recibir confirmación inmediata y recordatorio del estado del vehículo por WhatsApp.
             </label>
+          </div>
+
+          <div className="p-4 rounded-xl bg-[#121214] border border-white/10 space-y-2">
+            <div className="text-[10px] uppercase font-head text-white/40">
+              Resumen de tu reserva · revisa antes de confirmar
+            </div>
+            {filasResumen(formData).map((fila) => (
+              <div key={fila.etiqueta} className="flex justify-between gap-4 text-xs">
+                <span className="text-white/40">{fila.etiqueta}:</span>
+                <span className="font-semibold text-white text-right">{fila.valor}</span>
+              </div>
+            ))}
           </div>
 
           <div className="flex justify-between pt-4">
