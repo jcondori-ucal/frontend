@@ -1,7 +1,11 @@
-import { 
-  Sede, Servicio, Cliente, Vehiculo, Reserva, OrdenServicio, 
-  CatalogoItem, Repuesto, Encuesta, SaludResponse 
+import {
+  Sede, Servicio, Vehiculo, Reserva, OrdenServicio,
+  CatalogoItem, Repuesto, Encuesta, SaludResponse,
+  Disponibilidad, ReservaPublica, Seguimiento, SatisfaccionPublica,
 } from '../types';
+import { mensajeDeError } from './errores';
+import { normalizarCatalogo, normalizarListaCatalogo } from './catalogo';
+import type { PayloadReservaPublica } from './reservas';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || '';
 
@@ -26,8 +30,7 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
   const data = await response.json().catch(() => null);
 
   if (!response.ok) {
-    const errorMsg = data?.mensaje || (data?.errores ? data.errores.join(', ') : 'Error en la petición');
-    const error: any = new Error(errorMsg);
+    const error: any = new Error(mensajeDeError(data));
     error.status = response.status;
     error.detalles = data?.errores || [];
     throw error;
@@ -63,9 +66,10 @@ export const api = {
   // Catálogo
   getCatalogo: (params: Record<string, string> = {}) => {
     const query = new URLSearchParams(params).toString();
-    return request<CatalogoItem[]>(`/api/catalogo${query ? `?${query}` : ''}`);
+    return request<unknown>(`/api/catalogo${query ? `?${query}` : ''}`).then(normalizarListaCatalogo);
   },
-  getVehiculoCatalogo: (id: number) => request<CatalogoItem>(`/api/catalogo/${id}`),
+  getVehiculoCatalogo: (id: number) =>
+    request<Record<string, unknown>>(`/api/catalogo/${id}`).then(normalizarCatalogo),
   createCatalogo: (datos: Partial<CatalogoItem>) => request<CatalogoItem>('/api/catalogo', { method: 'POST', body: JSON.stringify(datos) }),
   updateCatalogo: (id: number, datos: Partial<CatalogoItem>) => request<CatalogoItem>(`/api/catalogo/${id}`, { method: 'PUT', body: JSON.stringify(datos) }),
   deleteCatalogo: (id: number) => request<boolean>(`/api/catalogo/${id}`, { method: 'DELETE' }),
@@ -100,19 +104,16 @@ export const api = {
   updateEncuesta: (id: number, datos: Partial<Encuesta>) => request<Encuesta>(`/api/encuestas/${id}`, { method: 'PUT', body: JSON.stringify(datos) }),
   deleteEncuesta: (id: number) => request<boolean>(`/api/encuestas/${id}`, { method: 'DELETE' }),
 
-  // Clientes (el backend exige token: permisos.js)
-  getClientes: (params: Record<string, string> = {}) => {
-    const query = new URLSearchParams(params).toString();
-    return request<Cliente[]>(`/api/clientes${query ? `?${query}` : ''}`);
-  },
-  createCliente: (datos: Partial<Cliente>) => request<Cliente>('/api/clientes', { method: 'POST', body: JSON.stringify(datos) }),
+  // Vehículos (requiere sesión de personal: el portal ya no lo usa)
+  getVehiculos: () => request<Vehiculo[]>('/api/vehiculos'),
 
-  // Vehículos
-  getVehiculos: (params: Record<string, string> = {}) => {
-    const query = new URLSearchParams(params).toString();
-    return request<Vehiculo[]>(`/api/vehiculos${query ? `?${query}` : ''}`);
-  },
-  createVehiculo: (datos: Partial<Vehiculo>) => request<Vehiculo>('/api/vehiculos', { method: 'POST', body: JSON.stringify(datos) }),
+  // Portal público, sin sesión (backend: docs/API-PORTAL-PUBLICO.md)
+  getDisponibilidad: (sedeId: number, fecha: string) =>
+    request<Disponibilidad>(`/api/publico/disponibilidad?sede_id=${sedeId}&fecha=${encodeURIComponent(fecha)}`),
+  reservarPublico: (datos: PayloadReservaPublica) =>
+    request<ReservaPublica>('/api/publico/reservas', { method: 'POST', body: JSON.stringify(datos) }),
+  getSatisfaccion: () => request<SatisfaccionPublica>('/api/publico/satisfaccion'),
+  getSeguimiento: (placa: string) => request<Seguimiento>(`/api/ordenes/placa/${encodeURIComponent(placa)}`),
 
   // Órdenes de Servicio
   getOrdenes: (params: Record<string, string> = {}) => {

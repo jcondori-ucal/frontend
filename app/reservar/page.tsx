@@ -8,18 +8,13 @@ import {
 } from 'lucide-react';
 import Plate from '../../components/Plate';
 import { api } from '../../lib/api';
-import { Sede, Servicio, Vehiculo, Reserva } from '../../types';
-import { fechaLocalISO, fechaMaxima, horaDentroDeHorario, horaYaPaso, validarFecha } from '../../lib/agenda';
-import { buscarVehiculoPorPlaca, confirmarReserva, filasResumen, turnoOcupado } from '../../lib/reservas';
+import { Sede, Servicio, ReservaPublica } from '../../types';
+import { fechaLocalISO, fechaMaxima, validarFecha } from '../../lib/agenda';
+import { filasResumen, payloadReservaPublica, turnosDeSede, turnoYaPaso } from '../../lib/reservas';
 import {
-  ANIO_MINIMO, KILOMETRAJE_MAXIMO, anioMaximo, validarAnio, validarCelular, validarKilometraje,
+  ANIO_MINIMO, KILOMETRAJE_MAXIMO, anioMaximo, validarAnio, validarCelular, validarEmail, validarKilometraje,
   validarNombre, validarPlaca,
 } from '../../lib/validaciones';
-
-const HORARIOS = [
-  '08:00', '09:00', '10:00', '10:30', '11:30', '12:30', 
-  '14:00', '15:00', '15:30', '16:30', '17:00'
-];
 
 const MODELOS_MAZDA = [
   'Mazda2', 'Mazda3', 'CX-3', 'CX-30', 'CX-5', 'CX-50', 'CX-90', 'BT-50', 'MX-5'
@@ -36,12 +31,13 @@ export default function ReservarPage() {
   const [step, setStep] = useState<number>(1);
   const [loading, setLoading] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [reservaExitosa, setReservaExitosa] = useState<Reserva | null>(null);
+  const [reservaExitosa, setReservaExitosa] = useState<ReservaPublica | null>(null);
 
   const [sedes, setSedes] = useState<Sede[]>([]);
   const [servicios, setServicios] = useState<Servicio[]>([]);
-  const [vehiculosExistentes, setVehiculosExistentes] = useState<Vehiculo[]>([]);
-  const [reservasExistentes, setReservasExistentes] = useState<Reserva[]>([]);
+  // Solo las horas tomadas de la sede y fecha elegidas: el portal nunca ve reservas ni autos de otros clientes
+  const [ocupadas, setOcupadas] = useState<string[]>([]);
+  const [cargandoTurnos, setCargandoTurnos] = useState<boolean>(false);
 
   const [formData, setFormData] = useState({
     sede_id: 0,
@@ -50,13 +46,12 @@ export default function ReservarPage() {
     servicio_nombre: '',
     servicio_precio: 0,
     servicio_duracion: 0,
-    vehiculo_id: null as number | null,
     placa: '',
     modelo: '',
     anio: '' as number | '',
     kilometraje: '' as number | '',
     fecha: fechaLocalISO(),
-    hora: '09:00',
+    hora: '',
     nombre_contacto: '',
     telefono: '',
     email: '',
@@ -67,22 +62,10 @@ export default function ReservarPage() {
   useEffect(() => {
     async function loadInitialData() {
       try {
-        const [sedesR, serviciosR, vehiculosR, reservasR] = await Promise.allSettled([
-          api.getSedes(),
-          api.getServicios(),
-          api.getVehiculos(),
-          api.getReservas(),
-        ]);
-
-        const sedesData = valorOLista(sedesR, 'sedes');
-        const serviciosData = valorOLista(serviciosR, 'servicios');
-        const vehiculosData = valorOLista(vehiculosR, 'vehículos');
-        const reservasData = valorOLista(reservasR, 'reservas');
-
-        setSedes(sedesData);
-        setServicios(serviciosData);
-        setVehiculosExistentes(vehiculosData);
-        setReservasExistentes(reservasData);
+        // Sedes y servicios son públicos en el backend
+        const [sedesR, serviciosR] = await Promise.allSettled([api.getSedes(), api.getServicios()]);
+        setSedes(valorOLista(sedesR, 'sedes'));
+        setServicios(valorOLista(serviciosR, 'servicios'));
       } catch (err) {
         console.error('Error al cargar datos de reserva:', err);
       }
@@ -90,78 +73,62 @@ export default function ReservarPage() {
     loadInitialData();
   }, []);
 
+  // Al llegar al paso 4 (o cambiar el día) se piden las horas tomadas de esa sede y fecha
+  const cargarOcupadas = async (sedeId: number, fecha: string) => {
+    if (!sedeId || validarFecha(fecha)) return;
+    setCargandoTurnos(true);
+    try {
+      const disponibilidad = await api.getDisponibilidad(sedeId, fecha);
+      setOcupadas(disponibilidad.ocupadas);
+    } catch (err) {
+      console.error('Error al cargar la disponibilidad:', err);
+      setOcupadas([]);
+    } finally {
+      setCargandoTurnos(false);
+    }
+  };
+
+  useEffect(() => {
+    if (step === 4) cargarOcupadas(formData.sede_id, formData.fecha);
+  }, [step, formData.sede_id, formData.fecha]);
+
   const handlePlateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     let val = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (val.length > 3) {
       val = `${val.slice(0, 3)}-${val.slice(3, 6)}`;
     }
-    // El vehiculo_id solo vale si la placa escrita es exactamente la de ese vehiculo
-    const matched = buscarVehiculoPorPlaca(vehiculosExistentes, val);
-    setFormData((prev) => ({
-      ...prev,
-      placa: val,
-      vehiculo_id: matched ? matched.id : null,
-      ...(matched ? { modelo: matched.modelo, anio: matched.anio } : {}),
-    }));
+    setFormData((prev) => ({ ...prev, placa: val }));
   };
 
   const errorPlaca = validarPlaca(formData.placa);
   const errorAnio = validarAnio(formData.anio);
   const errorKm = validarKilometraje(formData.kilometraje);
+  // Fecha: existe, no es pasada, máximo 30 días y no cae en domingo si la sede no atiende (lib/agenda.ts)
   const sedeElegida = sedes.find((s) => s.id === formData.sede_id);
   const errorFecha = validarFecha(formData.fecha, new Date(), sedeElegida);
   const errorNombre = validarNombre(formData.nombre_contacto);
   const errorTelefono = validarCelular(formData.telefono);
+  const errorEmail = validarEmail(formData.email);
 
-  const isSlotTaken = (hora: string) =>
-    turnoOcupado(reservasExistentes, formData.sede_id, formData.fecha, hora);
-
-  // Solo se ofrecen las horas que caben en el horario de la sede según lo que dura el servicio
-  const horasOfrecidas = HORARIOS.filter((h) =>
-    horaDentroDeHorario(h, sedeElegida, formData.servicio_duracion)
-  );
-  const ahora = new Date();
-  const horaElegidaValida =
-    !!formData.hora &&
-    horasOfrecidas.includes(formData.hora) &&
-    !isSlotTaken(formData.hora) &&
-    !horaYaPaso(formData.fecha, formData.hora, ahora);
+  // Turnos en los que el servicio entra completo en el horario de la sede (misma regla que el backend)
+  const turnos = turnosDeSede(sedeElegida, formData.servicio_duracion, formData.fecha);
+  const isSlotTaken = (hora: string) => ocupadas.includes(hora) || turnoYaPaso(formData.fecha, hora);
+  const horaValida = !!formData.hora && turnos.includes(formData.hora) && !isSlotTaken(formData.hora);
 
   const handleSubmit = async () => {
     setLoading(true);
     setErrorMsg(null);
 
     try {
-      // Recién aquí se guardan cliente y vehículo; los pasos anteriores solo validaron
-      const resultado = await confirmarReserva(
-        {
-          buscarClientes: (buscar) => api.getClientes({ buscar }),
-          crearCliente: api.createCliente,
-          buscarVehiculos: (placa) => api.getVehiculos({ placa }),
-          crearVehiculo: api.createVehiculo,
-          crearReserva: api.createReserva,
-        },
-        {
-          nombre: formData.nombre_contacto,
-          telefono: formData.telefono,
-          email: formData.email,
-          acepta_whatsapp: formData.acepta_whatsapp,
-          placa: formData.placa,
-          modelo: formData.modelo,
-          anio: formData.anio,
-          kilometraje: formData.kilometraje,
-          vehiculo_id: formData.vehiculo_id,
-          fecha: formData.fecha,
-          hora: formData.hora,
-          sede_id: formData.sede_id,
-          servicio_id: formData.servicio_id,
-          observacion: formData.observacion,
-        }
-      );
+      // El backend reutiliza al cliente por su celular y al auto por su placa, o los crea.
+      // Una placa ya registrada solo se agenda con el celular de su dueño.
+      const resultado = await api.reservarPublico(payloadReservaPublica(formData));
       setReservaExitosa(resultado);
       setStep(6);
     } catch (err: any) {
       setErrorMsg(err.message || 'Error al guardar la reserva en el servidor');
+      // Si otra persona tomó la hora mientras tanto, se refrescan los turnos para elegir otro
+      if (err.status === 409) cargarOcupadas(formData.sede_id, formData.fecha);
     } finally {
       setLoading(false);
     }
@@ -399,33 +366,6 @@ export default function ReservarPage() {
             </div>
           </div>
 
-          {vehiculosExistentes.length > 0 && (
-            <div className="pt-2">
-              <label className="label mb-2 block">O elige uno de tus vehículos guardados:</label>
-              <div className="flex flex-wrap gap-2">
-                {vehiculosExistentes.map((v) => (
-                  <button
-                    key={v.id}
-                    type="button"
-                    onClick={() =>
-                      setFormData((prev) => ({
-                        ...prev,
-                        vehiculo_id: v.id,
-                        placa: v.placa,
-                        modelo: v.modelo,
-                        anio: v.anio,
-                      }))
-                    }
-                    className={`chip ${formData.placa === v.placa ? 'active' : ''}`}
-                  >
-                    <span>{v.placa}</span>
-                    <span className="text-white/50 text-[11px]">• {v.modelo} ({v.anio})</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
           <div className="flex justify-between pt-4">
             <button onClick={() => setStep(2)} className="btn-ghost !h-11 !px-5">
               <ArrowLeft className="w-4 h-4 mr-1" />
@@ -471,42 +411,35 @@ export default function ReservarPage() {
 
             <div className="md:col-span-2 space-y-2">
               <label className="label">Horario Disponible en Bahía</label>
-              {sedeElegida?.hora_apertura && sedeElegida?.hora_cierre && (
-                <p className="text-[11px] text-white/40">
-                  Horario de la sede: {sedeElegida.hora_apertura.slice(0, 5)} - {sedeElegida.hora_cierre.slice(0, 5)}
-                  {formData.servicio_duracion > 0 && ` · el servicio dura ${formData.servicio_duracion} min`}
-                </p>
-              )}
-              {horasOfrecidas.length === 0 && (
-                <span className="text-[11px] text-bad">
-                  Ninguna hora alcanza para este servicio en el horario de la sede.
-                </span>
-              )}
               <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
-                {horasOfrecidas.map((hora) => {
+                {cargandoTurnos && turnos.length > 0 && (
+                  <span className="col-span-full text-[11px] text-white/40">Consultando horarios libres...</span>
+                )}
+                {!cargandoTurnos && turnos.length === 0 && (
+                  <span className="col-span-full text-xs text-white/60">
+                    No hay turnos para este servicio en {formData.sede_nombre || 'la sede'} ese día. Prueba otra fecha.
+                  </span>
+                )}
+                {turnos.map((hora) => {
                   const taken = isSlotTaken(hora);
-                  const pasada = horaYaPaso(formData.fecha, hora, ahora);
-                  const bloqueada = !!errorFecha || pasada;
                   const selected = formData.hora === hora;
                   return (
                     <button
                       key={hora}
                       type="button"
-                      disabled={taken || bloqueada}
+                      disabled={taken || cargandoTurnos}
                       onClick={() => setFormData((prev) => ({ ...prev, hora }))}
                       className={`p-3 rounded-xl border font-head text-center transition-all ${
                         selected
                           ? 'bg-accent text-black font-bold border-accent shadow-[0_0_15px_rgba(243,255,52,0.3)]'
                           : taken
                           ? 'bg-bad/10 border-bad/30 text-bad/50 cursor-not-allowed line-through'
-                          : bloqueada
-                          ? 'bg-[#121214] border-white/5 text-white/30 cursor-not-allowed'
                           : 'bg-[#121214] border-white/10 text-white hover:border-white/30'
                       }`}
                     >
                       <div className="text-sm font-bold">{hora}</div>
                       <div className="text-[10px] mt-0.5 opacity-70">
-                        {taken ? 'Ocupado' : pasada ? 'Pasada' : bloqueada ? 'No disponible' : 'Libre'}
+                        {taken ? 'Ocupado' : 'Libre'}
                       </div>
                     </button>
                   );
@@ -522,7 +455,7 @@ export default function ReservarPage() {
             </button>
             <button
               onClick={() => setStep(5)}
-              disabled={!!errorFecha || !horaElegidaValida}
+              disabled={!!errorFecha || !horaValida || cargandoTurnos}
               className="btn !h-11 !px-6"
             >
               Continuar al Paso 5
@@ -582,6 +515,7 @@ export default function ReservarPage() {
                 placeholder="tu@correo.com"
                 className="input"
               />
+              {errorEmail && <span className="text-[11px] text-bad">{errorEmail}</span>}
             </div>
 
             <div className="field sm:col-span-2">
@@ -626,7 +560,7 @@ export default function ReservarPage() {
             </button>
             <button
               onClick={handleSubmit}
-              disabled={loading || !!errorNombre || !!errorTelefono}
+              disabled={loading || !!errorNombre || !!errorTelefono || !!errorEmail}
               className="btn !h-11 !px-8 text-black font-bold shadow-[0_0_20px_rgba(243,255,52,0.3)]"
             >
               {loading ? 'Confirmando Cita...' : 'Confirmar Reserva Ahora'}
@@ -647,10 +581,10 @@ export default function ReservarPage() {
               ¡Cita Registrada con Éxito!
             </div>
             <h2 className="text-3xl font-bold text-white font-head">
-              Reserva #{reservaExitosa?.id || '2026-KD'}
+              Reserva #{reservaExitosa?.id}
             </h2>
             <p className="text-sm text-white/60 mt-1 max-w-md mx-auto">
-              Tu cita quedó registrada en la base de datos central de Kodo Motors sin colisión de horarios.
+              Tu cita quedó registrada como pendiente. El taller la confirmará por {formData.acepta_whatsapp ? 'WhatsApp' : 'llamada'}.
             </p>
           </div>
 
@@ -658,7 +592,7 @@ export default function ReservarPage() {
             <div className="flex items-center justify-between border-b border-white/10 pb-3">
               <div>
                 <div className="text-[10px] uppercase font-head text-white/40">Placa Registrada</div>
-                <Plate plate={formData.placa} size="normal" className="mt-1" />
+                <Plate plate={reservaExitosa?.placa || formData.placa} size="normal" className="mt-1" />
               </div>
               <div className="text-right">
                 <div className="text-[10px] uppercase font-head text-white/40">Estado</div>
@@ -671,15 +605,15 @@ export default function ReservarPage() {
             <div className="space-y-1.5 text-xs text-white/70">
               <div className="flex justify-between">
                 <span className="text-white/40">Sede:</span>
-                <span className="font-semibold text-white">{formData.sede_nombre}</span>
+                <span className="font-semibold text-white">{reservaExitosa?.sede || formData.sede_nombre}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-white/40">Servicio:</span>
-                <span className="font-semibold text-white">{formData.servicio_nombre}</span>
+                <span className="font-semibold text-white">{reservaExitosa?.servicio || formData.servicio_nombre}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-white/40">Fecha y Hora:</span>
-                <span className="font-semibold text-white">{formData.fecha} a las {formData.hora}</span>
+                <span className="font-semibold text-white">{reservaExitosa?.fecha || formData.fecha} a las {reservaExitosa?.hora || formData.hora}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-white/40">Precio Estimado:</span>
@@ -700,6 +634,7 @@ export default function ReservarPage() {
               onClick={() => {
                 setStep(1);
                 setReservaExitosa(null);
+                setFormData((prev) => ({ ...prev, hora: '' }));
               }}
               className="btn-ghost !h-11 !px-4"
             >

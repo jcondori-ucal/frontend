@@ -12,20 +12,17 @@ Portal web de cara al cliente final para la red de talleres autorizados **Kodo M
 2. **Reserva de Cita en 5 Pasos**:
    - Selección de sede entre las 7 sedes oficiales de Lima.
    - Selección de servicio (mantenimiento preventivo, diagnóstico, frenos, neumáticos, etc.).
-   - Validación de placa peruana (formato `ABC-123`).
-   - Verificación de colisión de horarios por bahía.
-   - Resumen digital y confirmación con notificación WhatsApp.
+   - Validación de placa peruana (formato `ABC-123`), celular (`9XXXXXXXX`) y email.
+   - Turnos cada 30 min calculados con el horario de la sede y la duración del servicio; las horas tomadas vienen
+     de la API sin datos de otros clientes.
+   - **Sin cuenta:** el cliente reserva con su celular y su placa. Si ya existen se reutilizan; una placa registrada
+     solo se agenda con el celular de su dueño (lo controla el backend).
 3. **Seguimiento en Vivo de Vehículo (`/mi-vehiculo`)**:
    - Búsqueda por placa con animación flapboard estilo aeropuerto mecánico.
-   - Línea de tiempo de las 6 etapas del servicio:
-     1. Recepción & Inventario
-     2. Diagnóstico Computarizado
-     3. Aprobación de Presupuesto
-     4. En Bahía (Mecánica)
-     5. Lavado & Detailing
-     6. Control de Calidad & Entrega
-   - Aprobación de repuestos adicionales con 1 clic.
-   - Estimación de entrega (ETA) y contacto directo con el asesor de servicio vía WhatsApp.
+   - Etapa real de la última orden de la placa (recibido → diagnóstico → en proceso → listo → entregado),
+     sede, servicio y fecha de ingreso o entrega.
+   - Sin montos ni datos personales (privacidad); si la placa no tiene órdenes, lo dice e invita a reservar.
+   - Contacto directo con el asesor vía WhatsApp.
 4. **Directorio de 7 Sedes Operativas**:
    - Información de contacto, horarios de atención, teléfonos y mapas de acceso.
 
@@ -90,7 +87,16 @@ frontend-cliente/
 - `GET /api/sedes`: Lista de sedes operativas y horarios.
 - `GET /api/servicios`: Lista de servicios disponibles y precios.
 - `GET /api/catalogo`: Modelos Mazda 2026 y stock.
-- `GET /api/reservas`: Validación de disponibilidad horaria por sede.
-- `POST /api/reservas`: Registro de nueva cita con placa de vehículo.
-- `GET /api/ordenes/placa/:placa`: Consulta del estado en vivo de la orden de trabajo por placa.
+- `GET /api/publico/disponibilidad?sede_id=&fecha=`: horas ya tomadas de una sede (sin datos de nadie).
+- `POST /api/publico/reservas`: nueva cita con `cliente` (celular) y `vehiculo` (placa), sin sesión.
+- `GET /api/ordenes/placa/:placa`: etapa en vivo de la orden por placa (pública y mínima).
+- `GET /api/publico/satisfaccion`: promedio de satisfacción de la portada (solo números, sin comentarios).
+
+Contrato completo: `docs/API-PORTAL-PUBLICO.md` en el backend (`kodo-motors-expo-backend`).
+
+## ✅ Pruebas
+```bash
+npm test          # Vitest: reglas puras de lib/ (turnos, cuerpo de la reserva, errores, seguimiento)
+npm run typecheck # TypeScript sin compilar
+```
 

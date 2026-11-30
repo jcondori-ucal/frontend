@@ -61,3 +61,12 @@ export function validarCelular(telefono: string): string | null {
   if (!FORMATO_CELULAR.test(telefono)) return 'El celular debe tener 9 dígitos y empezar en 9';
   return null;
 }
+
+/** Email opcional: si se escribe, debe tener forma de correo (el backend también lo revisa). */
+export function validarEmail(email: string): string | null {
+  const limpio = email.trim();
+  if (!limpio) return null;
+  if (limpio.length > 120) return 'El email admite hasta 120 caracteres';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(limpio)) return 'El email no tiene un formato válido';
+  return null;
+}
