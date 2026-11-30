@@ -16,7 +16,7 @@ const PLACAS_EJEMPLO = ['ABC-123', 'BXD-456', 'CKM-789', 'DLP-321'];
 
 function MiVehiculoContent() {
   const searchParams = useSearchParams();
-  const initialPlate = searchParams.get('placa') || 'ABC-123';
+  const initialPlate = searchParams.get('placa') || '';
 
   const [inputPlaca, setInputPlaca] = useState<string>(initialPlate);
   const [activePlaca, setActivePlaca] = useState<string>(initialPlate);
@@ -171,7 +171,7 @@ function MiVehiculoContent() {
         </div>
 
         {/* Airport Mechanical Flapboard Animation */}
-        <div className="py-4">
+        <div className={`py-4 ${activePlaca ? '' : 'hidden'}`}>
           <div className="text-[11px] font-head uppercase tracking-widest text-white/40 mb-3">
             Matrícula Identificada
           </div>
