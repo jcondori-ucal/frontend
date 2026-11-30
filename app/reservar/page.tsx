@@ -410,7 +410,11 @@ export default function ReservarPage() {
                 min={fechaLocalISO()}
                 max={fechaMaxima()}
                 hoy={fechaLocalISO()}
-                bloqueado={(f) => esDomingo(f) && !sedeAtiendeDomingo(sedeElegida)}
+                bloqueado={(f) =>
+                  esDomingo(f) && !sedeAtiendeDomingo(sedeElegida)
+                    ? `${formData.sede_nombre || 'La sede'} no atiende los domingos.`
+                    : null
+                }
                 onChange={(fecha) => setFormData((prev) => ({ ...prev, fecha }))}
               />
               {formData.fecha && errorFecha && (
